@@ -1,0 +1,44 @@
+name: Flask App CI/CD
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - name: Setup Python
+      uses: actions/setup-python@v3
+      with:
+        python-version: '3.9'
+    - name: Install dependencies
+      run: pip install -r requirements.txt
+    - name: Test app
+      run: python -c "import app; print('App test passed')"
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - name: Build Docker image
+      run: docker build -t flask-app:${{ github.sha }} .
+    - name: Test Docker container
+      run: |
+        docker run -d -p 3000:3000 --name test-app flask-app:${{ github.sha }}
+        sleep 5
+        curl -f http://localhost:3000 || exit 1
+        docker stop test-app
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+    - uses: actions/checkout@v3
+    - name: Deploy to Kubernetes
+      run: |
+        echo "Deploying to production cluster"
+        kubectl apply -f k8s/
